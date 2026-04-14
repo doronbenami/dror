@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ניקוד חלופות דרור — שיתופי</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+  const firebaseConfig = {
+    databaseURL: "https://dror-293eb-default-rtdb.europe-west1.firebasedatabase.app"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+  const dbRef = ref(db, 'dror-scoring-v1');
+
+  window._firebaseSet = (data) => set(dbRef, data);
+  window._firebaseOn  = (cb)  => onValue(dbRef, snap => cb(snap.val()));
+</script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg1: #ffffff; --bg2: #f5f4f0; --bg3: #eeecea;
+  --tx1: #2c2c2a; --tx2: #5f5e5a; --tx3: #888780;
+  --info-bg: #e6f1fb; --info-tx: #0c447c; --info-br: #85b7eb;
+  --ok-bg: #eaf3de;  --ok-tx: #27500a;
+  --warn-bg: #faeeda; --warn-tx: #633806;
+  --err-bg: #fcebeb;  --err-tx: #791f1f;
+  --br1: rgba(0,0,0,0.1); --br2: rgba(0,0,0,0.2);
+  --r-md: 8px; --r-lg: 12px;
+  --font: system-ui, -apple-system, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg1: #1a1a18; --bg2: #242422; --bg3: #2c2c2a;
+    --tx1: #e8e6de; --tx2: #b4b2a9; --tx3: #888780;
+    --info-bg: #042c53; --info-tx: #b5d4f4; --info-br: #185fa5;
+    --ok-bg: #173404;  --ok-tx: #c0dd97;
+    --warn-bg: #412402; --warn-tx: #fac775;
+    --err-bg: #501313;  --err-tx: #f7c1c1;
+    --br1: rgba(255,255,255,0.1); --br2: rgba(255,255,255,0.2);
+  }
+}
+body { font-family: var(--font); background: var(--bg1); color: var(--tx1); direction: rtl; padding: 1.5rem; max-width: 1100px; margin: 0 auto; }
+
+h1 { font-size: 18px; font-weight: 500; margin-bottom: 3px; }
+.subtitle { font-size: 12px; color: var(--tx3); margin-bottom: 1.2rem; }
+
+.top-bar { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 1rem; flex-wrap: wrap; gap: 8px; }
+.status-pill { font-size: 11px; padding: 3px 10px; border-radius: var(--r-md); display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.status-pill.saving  { background: var(--warn-bg); color: var(--warn-tx); }
+.status-pill.saved   { background: var(--ok-bg);   color: var(--ok-tx); }
+.status-pill.loading { background: var(--info-bg); color: var(--info-tx); }
+.status-pill.error   { background: var(--err-bg);  color: var(--err-tx); }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: blink 1s infinite; flex-shrink: 0; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+.summary-grid { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 8px; margin-bottom: 1.2rem; }
+.sum-card { background: var(--bg2); border-radius: var(--r-md); padding: .65rem .5rem; text-align: center; }
+.sum-label { font-size: 11px; color: var(--tx2); margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.sum-label:hover { text-decoration: underline dotted; color: var(--tx1); }
+.sum-val { font-size: 20px; font-weight: 500; display: block; }
+.sum-bar-wrap { height: 4px; background: var(--br1); border-radius: 2px; margin-top: 5px; }
+.sum-bar { height: 4px; border-radius: 2px; transition: width .3s; }
+
+.table-scroll { overflow-x: auto; margin-bottom: 1.5rem; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+thead th { font-size: 11px; font-weight: 500; color: var(--tx2); padding: 6px 8px; text-align: center; border-bottom: 0.5px solid var(--br2); white-space: nowrap; }
+thead th.param-col { text-align: right; min-width: 170px; }
+thead th.w-col { width: 80px; }
+tbody tr { border-bottom: 0.5px solid var(--br1); }
+tbody tr:hover { background: var(--bg2); }
+tbody tr.cat-row td { font-size: 11px; font-weight: 500; color: var(--tx2); background: var(--bg3); padding: 5px 8px; }
+td.param-col { font-size: 12px; color: var(--tx1); padding: 5px 8px; }
+td.w-col { padding: 4px 6px; text-align: center; }
+td.score-cell { padding: 3px 4px; text-align: center; }
+
+.param-wrap { display: flex; align-items: center; gap: 4px; }
+.param-text { cursor: pointer; flex: 1; }
+.param-text:hover { text-decoration: underline dotted; color: var(--info-tx); }
+.param-input { font-size: 12px; flex: 1; border: 0.5px solid var(--info-br); border-radius: var(--r-md); padding: 2px 5px; background: var(--bg1); color: var(--tx1); display: none; }
+
+.star-group { display: flex; gap: 2px; justify-content: center; }
+.star { width: 18px; height: 18px; cursor: pointer; border: none; background: transparent; padding: 0; font-size: 14px; line-height: 1; color: var(--br2); transition: color .1s; }
+.star.on { color: #BA7517; }
+.star:hover { color: #EF9F27; }
+
+.w-input { width: 52px; border: 0.5px solid var(--br2); border-radius: var(--r-md); padding: 3px 6px; font-size: 12px; text-align: center; background: var(--bg1); color: var(--tx1); }
+
+.charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 1.5rem; }
+@media (max-width: 640px) { .charts-row { grid-template-columns: 1fr; } .summary-grid { grid-template-columns: repeat(3, minmax(0,1fr)); } }
+.chart-card { background: var(--bg1); border: 0.5px solid var(--br1); border-radius: var(--r-lg); padding: 1rem; }
+.chart-title { font-size: 12px; font-weight: 500; color: var(--tx2); margin-bottom: 10px; }
+.chart-wrap { position: relative; width: 100%; height: 240px; }
+.legend-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.leg { display: flex; align-items: center; gap: 4px; font-size: 10px; color: var(--tx2); }
+.leg-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 1rem; }
+.btn { font-size: 12px; background: transparent; border: 0.5px solid var(--br2); border-radius: var(--r-md); padding: 6px 14px; cursor: pointer; color: var(--tx1); }
+.btn:hover { background: var(--bg2); }
+.btn.primary { background: var(--info-bg); color: var(--info-tx); border-color: var(--info-br); }
+.note { font-size: 11px; color: var(--tx3); padding: 8px 12px; background: var(--bg2); border-radius: var(--r-md); line-height: 1.6; }
+.edit-hint { font-size: 11px; color: var(--tx3); margin-bottom: .75rem; }
+</style>
+</head>
+<body>
+
+<div class="top-bar">
+  <div>
+    <h1>ניקוד חלופות דרור — שיתופי</h1>
+    <div class="subtitle">ועדה גאוגרפית דרום · ארגון המרחב · דצמבר 2023</div>
+    <div class="edit-hint">לחץ על שם פרמטר או שם חלופה לעריכה</div>
+  </div>
+  <div class="status-pill loading" id="status-pill">
+    <div class="dot"></div>
+    <span id="status-text">מתחבר...</span>
+  </div>
+</div>
+
+<div class="summary-grid" id="summary-grid"></div>
+
+<div class="table-scroll">
+  <table>
+    <thead><tr id="thead-row">
+      <th class="param-col">פרמטר הערכה</th>
+      <th class="w-col">משקל (1-5)</th>
+    </tr></thead>
+    <tbody id="table-body"></tbody>
+  </table>
+</div>
+
+<div class="charts-row">
+  <div class="chart-card">
+    <div class="chart-title">ציון כולל משוקלל</div>
+    <div class="chart-wrap"><canvas id="bar-chart" role="img" aria-label="ציון משוקלל לכל חלופה">ציוני החלופות.</canvas></div>
+    <div class="legend-row" id="bar-legend"></div>
+  </div>
+  <div class="chart-card">
+    <div class="chart-title">פרופיל חוזקות — מכ"מ</div>
+    <div class="chart-wrap"><canvas id="radar-chart" role="img" aria-label="פרופיל חוזקות לפי קטגוריה">פרופיל חוזקות.</canvas></div>
+    <div class="legend-row" id="radar-legend"></div>
+  </div>
+</div>
+
+<div class="btn-row">
+  <button class="btn" onclick="resetAll()">אפס לברירת מחדל</button>
+  <button class="btn" onclick="equalWeights()">משקל שווה לכולם</button>
+</div>
+<div class="note">נתונים נשמרים אוטומטית ב-Firebase ומשותפים — כל שינוי גלוי לכל מי שפותח קובץ זה.</div>
+
+<script>
+const ALT_COLORS       = ['#185FA5','#0F6E56','#7F77DD','#D85A30','#639922'];
+const RADAR_FILL       = ['rgba(24,95,165,0.12)','rgba(15,110,86,0.12)','rgba(127,119,221,0.12)','rgba(216,90,48,0.12)','rgba(99,153,34,0.12)'];
+const DEFAULT_ALT_NAMES= ['מוא"ז קיימת','מוא"ז חדשה','מוא"ז + ועד גדול','עיר–אזור','רובע עירוני'];
+const DEFAULT_ALT_SUBS = ['חלופה 1','חלופה 2','חלופה 3','חלופה 4','חלופה 5'];
+
+const PARAMS_DEF = [
+  { cat: 'ישימות ביצוע', params: [
+    { id:'p1',  name:'כלי חוקי זמין',               def:[5,3,2,2,5] },
+    { id:'p2',  name:'איזון אלקטוראלי',              def:[2,3,4,4,3] },
+    { id:'p3',  name:'היגיון גאוגרפי בשיוך',         def:[3,3,4,5,3] },
+    { id:'p4',  name:'מוטת שליטה סבירה',             def:[1,4,4,4,4] },
+    { id:'p5',  name:'יכולת הכלה סקטוריאלית',        def:[2,3,4,4,3] },
+  ]},
+  { cat: 'אזוריות', params: [
+    { id:'p6',  name:'שת"פ בין קבוצות אוכלוסייה',   def:[1,2,4,5,2] },
+    { id:'p7',  name:'מרכזי שירות משותפים',           def:[1,2,4,5,3] },
+    { id:'p8',  name:'סינרגיה בין דגמי התיישבות',    def:[1,2,4,5,3] },
+    { id:'p9',  name:'חיזוק אינטרס משותף',            def:[1,2,4,5,3] },
+  ]},
+  { cat: 'שיוויון מרחבי', params: [
+    { id:'p10', name:'צמצום פערים בין רשויות',        def:[1,2,4,4,2] },
+    { id:'p11', name:'שיוויון בפיתוח כלכלי עצמי',     def:[1,3,4,4,2] },
+    { id:'p12', name:'שיוויון בהנאה ממשאבים לאומיים', def:[2,3,4,4,2] },
+    { id:'p13', name:'חוסן כלכלי של הרשות הקולטת',    def:[2,3,4,4,3] },
+  ]},
+  { cat: 'יעילות מוניציפלית ומרחבית', params: [
+    { id:'p14', name:'ספי כניסה לשירותים',            def:[1,3,4,4,3] },
+    { id:'p15', name:'יעילות מינהלית',                 def:[2,3,4,4,3] },
+    { id:'p16', name:'עלויות למדינה',                  def:[2,3,4,4,3] },
+    { id:'p17', name:'תחרות בין רשויות על בסיס שווה', def:[1,2,4,4,3] },
+  ]},
+  { cat: 'מענה לכל הישובים', params: [
+    { id:'p18', name:'מספר ישובים שמקבלים מענה',      def:[4,4,5,5,2] },
+    { id:'p19', name:'מענה לישובים בדואים',            def:[3,4,4,4,1] },
+    { id:'p20', name:'מענה ספציפי לדרור',              def:[2,2,4,5,3] },
+  ]},
+];
+
+function allParams() { return PARAMS_DEF.flatMap(c => c.params); }
+
+function defaultState() {
+  const weights = {}, scores = {}, paramNames = {}, altNames = [...DEFAULT_ALT_NAMES];
+  allParams().forEach(p => { weights[p.id] = 3; scores[p.id] = [...p.def]; paramNames[p.id] = p.name; });
+  return { weights, scores, paramNames, altNames };
+}
+
+let state = defaultState();
+let barChart = null, radarChart = null;
+let saveTimer = null;
+let ignoreNext = false;
+
+function setStatus(type, text) {
+  const pill = document.getElementById('status-pill');
+  pill.className = 'status-pill ' + type;
+  document.getElementById('status-text').textContent = text;
+  const dot = pill.querySelector('.dot');
+  if (dot) dot.style.display = type === 'saved' ? 'none' : 'block';
+}
+
+function waitForFirebase(cb) {
+  if (window._firebaseOn && window._firebaseSet) { cb(); return; }
+  setTimeout(() => waitForFirebase(cb), 100);
+}
+
+waitForFirebase(() => {
+  setStatus('loading', 'טוען נתונים...');
+  window._firebaseOn(data => {
+    if (ignoreNext) { ignoreNext = false; return; }
+    if (data && data.weights && data.scores) {
+      state = { ...defaultState(), ...data };
+      if (!state.paramNames) { state.paramNames = {}; allParams().forEach(p => { state.paramNames[p.id] = p.name; }); }
+      if (!state.altNames) state.altNames = [...DEFAULT_ALT_NAMES];
+    }
+    setStatus('saved', 'מסונכרן');
+    buildHeader();
+    buildTable();
+    updateAll();
+  });
+});
+
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  setStatus('saving', 'שומר...');
+  saveTimer = setTimeout(() => {
+    ignoreNext = true;
+    window._firebaseSet(state)
+      .then(() => setStatus('saved', 'נשמר בענן'))
+      .catch(() => setStatus('error', 'שגיאת שמירה'));
+  }, 700);
+}
+
+function buildHeader() {
+  const row = document.getElementById('thead-row');
+  row.innerHTML = `<th class="param-col">פרמטר הערכה</th><th class="w-col">משקל (1-5)</th>`;
+  state.altNames.forEach((name, i) => {
+    const th = document.createElement('th');
+    const div = document.createElement('div');
+    div.style.cssText = 'cursor:pointer;font-size:11px;font-weight:500;';
+    div.textContent = name;
+    div.onclick = () => editAltName(i, div);
+    const sub = document.createElement('div');
+    sub.style.cssText = 'font-weight:400;font-size:10px;color:var(--tx3);';
+    sub.textContent = DEFAULT_ALT_SUBS[i];
+    th.appendChild(div); th.appendChild(sub);
+    row.appendChild(th);
+  });
+}
+
+function editAltName(idx, el) {
+  const cur = state.altNames[idx];
+  const inp = document.createElement('input');
+  inp.value = cur;
+  inp.style.cssText = 'font-size:11px;width:90px;border:0.5px solid var(--info-br);border-radius:4px;padding:2px 4px;text-align:center;background:var(--bg1);color:var(--tx1);';
+  el.replaceWith(inp); inp.focus(); inp.select();
+  const save = () => {
+    const val = inp.value.trim() || cur;
+    state.altNames[idx] = val;
+    const div = document.createElement('div');
+    div.style.cssText = 'cursor:pointer;font-size:11px;font-weight:500;';
+    div.textContent = val;
+    div.onclick = () => editAltName(idx, div);
+    inp.replaceWith(div);
+    updateAll(); scheduleSave();
+  };
+  inp.addEventListener('blur', save);
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.value = cur; inp.blur(); } });
+}
+
+function buildTable() {
+  const tbody = document.getElementById('table-body');
+  tbody.innerHTML = '';
+  PARAMS_DEF.forEach(cat => {
+    const cr = document.createElement('tr');
+    cr.className = 'cat-row';
+    cr.innerHTML = `<td colspan="${2 + state.altNames.length}">${cat.cat}</td>`;
+    tbody.appendChild(cr);
+    cat.params.forEach(p => {
+      const tr = document.createElement('tr');
+      let stars = '';
+      for (let a = 0; a < 5; a++) {
+        const sv = state.scores[p.id][a];
+        stars += `<td class="score-cell"><div class="star-group" data-pid="${p.id}" data-alt="${a}">`;
+        for (let s = 1; s <= 5; s++) stars += `<button class="star${sv >= s ? ' on' : ''}" onclick="setScore('${p.id}',${a},${s})" aria-label="ציון ${s}">★</button>`;
+        stars += `</div></td>`;
+      }
+      const pName = state.paramNames[p.id] || p.name;
+      tr.innerHTML = `
+        <td class="param-col">
+          <div class="param-wrap">
+            <span class="param-text" onclick="editParamName('${p.id}',this)">${pName}</span>
+            <input class="param-input" id="inp-${p.id}" value="${pName}"
+              onblur="saveParamName('${p.id}',this)"
+              onkeydown="if(event.key==='Enter')this.blur();if(event.key==='Escape'){this.value=state.paramNames['${p.id}'];this.blur();}">
+          </div>
+        </td>
+        <td class="w-col"><input class="w-input" type="number" min="1" max="5" step="1" value="${state.weights[p.id]}"
+          onchange="setWeight('${p.id}',this.value)" oninput="setWeight('${p.id}',this.value)"></td>
+        ${stars}`;
+      tbody.appendChild(tr);
+    });
+  });
+}
+
+function editParamName(pid, el) {
+  el.style.display = 'none';
+  const inp = document.getElementById('inp-' + pid);
+  inp.style.display = 'block'; inp.focus(); inp.select();
+}
+
+function saveParamName(pid, inp) {
+  const val = inp.value.trim() || state.paramNames[pid];
+  state.paramNames[pid] = val;
+  inp.value = val; inp.style.display = 'none';
+  const span = inp.closest('.param-wrap').querySelector('.param-text');
+  span.textContent = val; span.style.display = '';
+  updateAll(); scheduleSave();
+}
+
+function setScore(pid, altIdx, val) {
+  state.scores[pid][altIdx] = val;
+  const grp = document.querySelector(`.star-group[data-pid="${pid}"][data-alt="${altIdx}"]`);
+  if (grp) grp.querySelectorAll('.star').forEach((s, i) => s.classList.toggle('on', i < val));
+  updateAll(); scheduleSave();
+}
+
+function setWeight(pid, val) {
+  state.weights[pid] = Math.max(1, Math.min(5, parseInt(val) || 1));
+  updateAll(); scheduleSave();
+}
+
+function calcTotals() {
+  const totals = [0,0,0,0,0], maxT = [0,0,0,0,0];
+  allParams().forEach(p => {
+    const w = state.weights[p.id];
+    state.scores[p.id].forEach((s, i) => { totals[i] += s * w; maxT[i] += 5 * w; });
+  });
+  return { totals, maxT };
+}
+
+function calcCatScores() {
+  return PARAMS_DEF.map(cat => {
+    const avgs = [0,0,0,0,0];
+    cat.params.forEach(p => { state.scores[p.id].forEach((s, i) => { avgs[i] += s; }); });
+    return avgs.map(v => +(v / cat.params.length).toFixed(2));
+  });
+}
+
+function updateSummary(totals, maxT) {
+  document.getElementById('summary-grid').innerHTML = state.altNames.map((name, i) => {
+    const pct = maxT[i] > 0 ? Math.round((totals[i] / maxT[i]) * 100) : 0;
+    return `<div class="sum-card">
+      <span class="sum-label" onclick="editSumLabel(${i},this)" title="לחץ לעריכה">${name}</span>
+      <span class="sum-val" style="color:${ALT_COLORS[i]}">${pct}%</span>
+      <div class="sum-bar-wrap"><div class="sum-bar" style="width:${pct}%;background:${ALT_COLORS[i]}"></div></div>
+    </div>`;
+  }).join('');
+}
+
+function editSumLabel(idx, el) {
+  const cur = state.altNames[idx];
+  const inp = document.createElement('input');
+  inp.value = cur;
+  inp.style.cssText = 'font-size:11px;width:100%;border:0.5px solid var(--info-br);border-radius:4px;padding:2px 4px;text-align:center;background:var(--bg1);color:var(--tx1);';
+  el.replaceWith(inp); inp.focus(); inp.select();
+  const save = () => {
+    const val = inp.value.trim() || cur;
+    state.altNames[idx] = val;
+    buildHeader(); updateAll(); scheduleSave();
+  };
+  inp.addEventListener('blur', save);
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.value = cur; inp.blur(); } });
+}
+
+function updateBarChart(totals, maxT) {
+  const pcts = totals.map((t, i) => maxT[i] > 0 ? Math.round((t / maxT[i]) * 100) : 0);
+  const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const gridC = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
+  const textC = isDark ? '#c2c0b6' : '#5F5E5A';
+  if (!barChart) {
+    barChart = new Chart(document.getElementById('bar-chart'), {
+      type: 'bar',
+      data: { labels: state.altNames, datasets: [{ data: pcts, backgroundColor: ALT_COLORS, borderColor: ALT_COLORS, borderWidth: 1, borderRadius: 4 }] },
+      options: { responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ' ' + ctx.raw + '%' } } },
+        scales: {
+          y: { min: 0, max: 100, grid: { color: gridC }, ticks: { color: textC, callback: v => v + '%', font: { size: 10 } } },
+          x: { grid: { display: false }, ticks: { color: textC, font: { size: 10 } } }
+        }
+      }
+    });
+  } else {
+    barChart.data.labels = state.altNames;
+    barChart.data.datasets[0].data = pcts;
+    barChart.update('none');
+  }
+  document.getElementById('bar-legend').innerHTML = state.altNames.map((n, i) =>
+    `<div class="leg"><div class="leg-dot" style="background:${ALT_COLORS[i]}"></div>${n}: <strong>${pcts[i]}%</strong></div>`
+  ).join('');
+}
+
+function updateRadarChart() {
+  const catScores = calcCatScores();
+  const catLabels = PARAMS_DEF.map(c => c.cat);
+  const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const gridC = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)';
+  const textC = isDark ? '#c2c0b6' : '#5F5E5A';
+  const datasets = state.altNames.map((name, i) => ({
+    label: name,
+    data: catScores.map(cat => cat[i]),
+    borderColor: ALT_COLORS[i], backgroundColor: RADAR_FILL[i],
+    borderWidth: 1.5, pointBackgroundColor: ALT_COLORS[i], pointRadius: 3,
+  }));
+  if (!radarChart) {
+    radarChart = new Chart(document.getElementById('radar-chart'), {
+      type: 'radar',
+      data: { labels: catLabels, datasets },
+      options: { responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ctx.dataset.label + ': ' + ctx.raw.toFixed(1) } } },
+        scales: { r: { min: 0, max: 5, ticks: { stepSize: 1, display: false, backdropColor: 'transparent' },
+          grid: { color: gridC }, angleLines: { color: gridC },
+          pointLabels: { font: { size: 9 }, color: textC } } }
+      }
+    });
+  } else {
+    radarChart.data.datasets = datasets;
+    radarChart.update('none');
+  }
+  document.getElementById('radar-legend').innerHTML = state.altNames.map((n, i) =>
+    `<div class="leg"><div class="leg-dot" style="background:${ALT_COLORS[i]}"></div>${n}</div>`
+  ).join('');
+}
+
+function updateAll() {
+  const { totals, maxT } = calcTotals();
+  updateSummary(totals, maxT);
+  updateBarChart(totals, maxT);
+  updateRadarChart();
+}
+
+function resetAll() {
+  if (!confirm('לאפס את כל הנתונים לברירת מחדל?')) return;
+  state = defaultState();
+  buildHeader(); buildTable(); updateAll(); scheduleSave();
+}
+
+function equalWeights() {
+  allParams().forEach(p => { state.weights[p.id] = 3; });
+  document.querySelectorAll('.w-input').forEach(inp => { inp.value = 3; });
+  updateAll(); scheduleSave();
+}
+</script>
+</body>
+</html>
